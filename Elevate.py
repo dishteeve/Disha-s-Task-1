@@ -1,44 +1,59 @@
-# data_cleaning.py
 import pandas as pd
 import numpy as np
 import seaborn as sns
 import matplotlib.pyplot as plt
 from sklearn.preprocessing import StandardScaler
 
-# Load dataset
-df = pd.read_csv('Titanic-Dataset.csv')
+# Load Titanic dataset from seaborn
+df = sns.load_dataset('titanic')
 
-# Explore
-print(df.head())
+# Explore dataset info and null counts
 print(df.info())
-print(df.describe())
 print(df.isnull().sum())
 
-# Fill missing values
-numeric_cols = df.select_dtypes(include=np.number).columns
-for col in numeric_cols:
-    df[col].fillna(df[col].median(), inplace=True)
+# Handle missing values
+# For 'age' (numerical), fill missing values with median
+df['age'].fillna(df['age'].median(), inplace=True)
 
-categorical_cols = df.select_dtypes(include='object').columns
-for col in categorical_cols:
-    df[col].fillna(df[col].mode()[0], inplace=True)
+# For 'embarked' (categorical), fill missing with mode
+df['embarked'].fillna(df['embarked'].mode()[0], inplace=True)
 
-# One-hot encode categorical variables
-df = pd.get_dummies(df, drop_first=True)
+# Drop columns with too many missing values or irrelevant for ML
+df.drop(columns=['deck', 'embark_town', 'alive', 'class', 'who', 'adult_male', 'alone'], inplace=True)
 
-# Normalize numeric columns
+# Drop rows with any remaining missing values
+df.dropna(inplace=True)
+
+# Convert categorical features into numerical using encoding
+# For categorical variables: 'sex', 'embarked'
+df = pd.get_dummies(df, columns=['sex', 'embarked'], drop_first=True)
+
+# Normalize/standardize numerical features
 scaler = StandardScaler()
-df[numeric_cols] = scaler.fit_transform(df[numeric_cols])
+num_cols = ['age', 'fare', 'sibsp', 'parch']
 
-# Detect and remove outliers
-for col in numeric_cols:
+df[num_cols] = scaler.fit_transform(df[num_cols])
+
+# Visualize outliers using boxplots and remove them
+for col in num_cols:
+    plt.figure(figsize=(6, 3))
+    sns.boxplot(x=df[col])
+    plt.title(f'Boxplot of {col}')
+    plt.show()
+
+# Define a function to remove outliers based on IQR
+def remove_outliers(df, col):
     Q1 = df[col].quantile(0.25)
     Q3 = df[col].quantile(0.75)
     IQR = Q3 - Q1
-    lower = Q1 - 1.5 * IQR
-    upper = Q3 + 1.5 * IQR
-    df = df[(df[col] >= lower) & (df[col] <= upper)]
+    lower_bound = Q1 - 1.5 * IQR
+    upper_bound = Q3 + 1.5 * IQR
+    return df[(df[col] >= lower_bound) & (df[col] <= upper_bound)]
 
-# Save cleaned data
-df.to_csv('cleaned_dataset.csv', index=False)
-print("Data cleaned and saved to cleaned_dataset.csv")
+# Remove outliers iteratively for all numerical columns
+for col in num_cols:
+    df = remove_outliers(df, col)
+
+# Final dataset info and preview
+print(df.info())
+print(df.head())
